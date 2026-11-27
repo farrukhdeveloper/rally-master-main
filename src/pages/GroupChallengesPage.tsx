@@ -821,7 +821,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
                   </div>
                 )}
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-4 sm:p-6"><div className="text-center min-w-0"><p className="font-bold text-gray-900 break-words">{sideName(selectedSideA, 'Team A')}</p><p className="text-3xl font-bold text-sky-600 mt-2">{standings.winsA}</p><p className="text-xs text-gray-400">fixture wins · {standings.pointsA - standings.pointsB >= 0 ? '+' : ''}{standings.pointsA - standings.pointsB} diff</p></div><div className="text-gray-300 font-bold">vs</div><div className="text-center min-w-0"><p className="font-bold text-gray-900 break-words">{sideName(selectedSideB, 'Team B')}</p><p className="text-3xl font-bold text-rose-600 mt-2">{standings.winsB}</p><p className="text-xs text-gray-400">fixture wins · {standings.pointsB - standings.pointsA >= 0 ? '+' : ''}{standings.pointsB - standings.pointsA} diff</p></div></div>
-                <div className="grid grid-cols-3 border-t border-gray-100 text-center text-xs"><div className="p-3"><b className="block text-gray-900 text-base">{standings.completed}</b><span className="text-gray-400">Completed</span></div><div className="p-3 border-x border-gray-100"><b className="block text-gray-900 text-base">{selected.fixtures.length - standings.completed}</b><span className="text-gray-400">Remaining</span></div><div className="p-3"><b className="block text-gray-900 text-base">{regularRoundCount}</b><span className="text-gray-400">Rounds{extraMatchCount > 0 ? ` + ${extraMatchCount} extra` : ''}</span></div></div>
+                <div className="grid grid-cols-3 border-t border-gray-100 text-center text-xs"><div className="p-3"><b className="block text-gray-900 text-base">{standings.completed}</b><span className="text-gray-400">Completed</span></div><div className="p-3 border-x border-gray-100"><b className="block text-gray-900 text-base">{selected.fixtures.length - standings.completed}</b><span className="text-gray-400">{selected.status === 'completed' ? 'Unplayed' : 'Remaining'}</span></div><div className="p-3"><b className="block text-gray-900 text-base">{regularRoundCount}</b><span className="text-gray-400">Rounds{extraMatchCount > 0 ? ` + ${extraMatchCount} extra` : ''}</span></div></div>
               </section>
 
               <section className="order-3 bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-5">
@@ -845,7 +845,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
                 <div className="flex gap-2 flex-wrap">
                   {(['all', 'scheduled', 'completed'] as const).map((value) => (
                     <button key={value} onClick={() => setFixtureFilter(value)} className={`px-3 py-2 rounded-lg text-xs font-semibold capitalize ${fixtureFilter === value ? 'bg-emerald-500 text-white' : 'bg-white border border-gray-200 text-gray-500'}`}>
-                      {value === 'scheduled' ? 'Upcoming' : value}
+                      {value === 'scheduled' ? selected.status === 'completed' ? 'Unplayed' : 'Upcoming' : value}
                     </button>
                   ))}
                 </div>

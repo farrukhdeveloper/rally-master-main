@@ -149,7 +149,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
       roundPairs: ((pairRows as CompetitionRoundPair[]) || []).filter((row) => row.competition_id === competition.id),
     })) as ChallengeDetails[];
     setChallenges(details);
-    setSelectedId((current) => details.some((item) => item.id === current) ? current : details[0]?.id || '');
+    setSelectedId((current) => details.some((item) => item.id === current) ? current : details.find((item) => item.status === 'in_progress')?.id || details[0]?.id || '');
     setLoading(false);
   }, [envFilter]);
 

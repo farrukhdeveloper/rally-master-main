@@ -4,6 +4,8 @@ Badminton session and match management built with React, TypeScript, Vite, Tailw
 
 Includes court queues, player rotation, rankings, seeded group challenges, extra challenge matches, and organiser/super-admin challenge deletion.
 
+On sign-in or reload, today's in-progress challenge opens Group Challenges, and an in-progress standard session opens Match Management. Players are routed only to sessions they have joined or challenges they are rostered in. Otherwise, the Dashboard opens. Manual navigation remains in place for the rest of the visit.
+
 ## Local development
 
 1. Install Node.js and run `npm install`.

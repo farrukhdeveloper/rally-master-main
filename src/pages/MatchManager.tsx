@@ -299,7 +299,7 @@ function MatchManagerContent({ envFilter = 'all' }: { envFilter?: 'all' | Enviro
       }
 
       setSessions(list);
-      setSelectedSession((current) => list.some((session) => session.id === current) ? current : list[0]?.id || '');
+      setSelectedSession((current) => list.some((session) => session.id === current) ? current : list.find((session) => session.status === 'in_progress')?.id || list[0]?.id || '');
       if (list.length === 0) {
         setCourts([]);
         setAvailablePlayers([]);

@@ -30,6 +30,8 @@ The recent challenge features use:
 - `20260823143000_extra_challenge_fixtures.sql`
 - `20260823150000_challenge_delete_cleanup.sql`
 
+Fixed-partner challenges additionally require `supabase/migrations/20261127000000_fixed_partner_challenges.sql` before publishing. Choose **Fixed Partners** when creating a Group Challenge, arrange round 1 pairs, and create round 2 later from the challenge details. Both sides need equal even rosters of 2–32 players. Each pair faces every opposing pair once per round. A round's pairings and fixtures are saved transactionally; completed round 1 results remain intact when round 2 is regenerated.
+
 Supabase Edge Function source is under `supabase/functions`. Deploy and configure those functions separately where needed.
 
 ## Public-form protection

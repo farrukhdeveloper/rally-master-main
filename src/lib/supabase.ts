@@ -125,6 +125,7 @@ export type FixtureStatus = 'scheduled' | 'completed';
 export interface Competition {
   id: string;
   competition_type: 'group_challenge' | 'tournament';
+  schedule_format: 'seeded_rotation' | 'fixed_partners';
   title: string;
   environment: Environment;
   event_date: string;
@@ -138,6 +139,16 @@ export interface Competition {
   created_by: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface CompetitionRoundPair {
+  id: string;
+  competition_id: string;
+  round_number: 1 | 2;
+  side: TeamLabel;
+  pair_number: number;
+  player_1: string;
+  player_2: string;
 }
 
 export interface CompetitionGroup {

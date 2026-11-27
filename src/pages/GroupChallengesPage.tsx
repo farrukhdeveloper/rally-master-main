@@ -579,6 +579,27 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
     setSaving(false);
   }
 
+  async function deleteRound(round: number) {
+    if (!selected || !isOrganiser || selected.schedule_format !== 'fixed_partners' || round < 2) return;
+    const fixtures = selected.fixtures.filter((fixture) => fixture.round_number === round && !fixture.is_extra);
+    const completed = fixtures.filter((fixture) => fixture.status === 'completed').length;
+    const historyWarning = completed > 0
+      ? ` ${completed} recorded result${completed === 1 ? '' : 's'} and their linked player match history will be removed.`
+      : '';
+    if (!confirm(`Permanently delete Round ${round}, its pairings, and all ${fixtures.length} scheduled matches?${historyWarning} Earlier rounds and extra matches will remain. This cannot be undone.`)) return;
+    setSaving(true); setError('');
+    const { error: deleteError } = await supabase.rpc('delete_fixed_partner_round', {
+      target_competition_id: selected.id, target_round: round,
+    });
+    if (deleteError) setError(deleteError.message);
+    else {
+      setShowRound2Editor(false);
+      if (resultFixture?.round_number === round && !resultFixture.is_extra) setResultFixture(null);
+      await loadData();
+    }
+    setSaving(false);
+  }
+
   async function deleteChallenge() {
     if (!selected || !isOrganiser) return;
     const completedCount = selected.fixtures.filter((fixture) => fixture.status === 'completed').length;
@@ -795,7 +816,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
                 <div className="p-4 sm:p-5 bg-emerald-50 border-b border-emerald-100"><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div><div className="flex items-center gap-2 flex-wrap"><h2 className="text-xl font-bold text-gray-900">{selected.title}</h2>{isOrganiser && <span className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-700 px-2 py-1 rounded-lg text-xs"><ShieldCheck className="w-3.5 h-3.5" />Organiser</span>}{!selected.counts_for_rankings && <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-xs">Exhibition</span>}</div><div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-2"><span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" />{selected.event_date}</span><span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{selected.start_time.slice(0, 5)}</span><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{selected.venue}</span></div></div><div className="flex items-center gap-2 flex-wrap"><span className="bg-white border border-emerald-200 px-3 py-2 rounded-xl text-sm font-semibold text-emerald-700">{leaderLabel()}</span>{isOrganiser && selected.schedule_format !== 'fixed_partners' && standings.completed === 0 && <button onClick={openRosterEditor} disabled={saving} className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 rounded-xl text-xs font-semibold disabled:opacity-40"><RefreshCw className="w-3.5 h-3.5" />Edit schedule</button>}</div></div></div>
                 {isOrganiser && selected.schedule_format === 'fixed_partners' && (
                   <div className="flex flex-wrap gap-2 border-b border-emerald-100 bg-emerald-50 px-4 pb-4 sm:px-5">
-                    {(() => { const latest = Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)); return latest > 1 && !selected.fixtures.some((fixture) => !fixture.is_extra && fixture.round_number === latest && fixture.status === 'completed') ? <button onClick={() => openRound2Editor(latest)} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Edit Round {latest} pairs & schedule</button> : null; })()}
+                    {(() => { const latest = Math.max(1, ...selected.roundPairs.map((pair) => pair.round_number)); return latest > 1 ? <>{!selected.fixtures.some((fixture) => !fixture.is_extra && fixture.round_number === latest && fixture.status === 'completed') && <button onClick={() => openRound2Editor(latest)} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Edit Round {latest} pairs & schedule</button>}<button onClick={() => deleteRound(latest)} disabled={saving} className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />Delete Round {latest}</button></> : null; })()}
                     <button onClick={() => openRound2Editor(Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)) + 1)} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Create Round {Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)) + 1} pairs & schedule</button>
                   </div>
                 )}

@@ -32,6 +32,8 @@ The recent challenge features use:
 
 Fixed-partner challenges additionally require `supabase/migrations/20261127000000_fixed_partner_challenges.sql` and `supabase/migrations/20261127010000_unlimited_fixed_partner_rounds.sql` before publishing. Choose **Fixed Partners** when creating a Group Challenge, arrange round 1 pairs, then add subsequent rounds from the challenge details. Both sides need equal even rosters of 2–32 players. Each pair faces every opposing pair once per round. Each round's pairings and fixtures are saved transactionally; earlier results and extra matches remain intact when the latest unplayed round is regenerated.
 
+Apply `supabase/migrations/20261127020000_delete_fixed_partner_round.sql` for the organiser's **Delete Round** action. It removes only the latest additional round, including its results and linked match history; round 1 and extra matches remain.
+
 Supabase Edge Function source is under `supabase/functions`. Deploy and configure those functions separately where needed.
 
 ## Public-form protection

@@ -15,7 +15,7 @@ export interface ChallengeScheduleSummary {
 }
 
 export interface FixedPartnerFixture {
-  roundNumber: 1 | 2;
+  roundNumber: number;
   waveNumber: number;
   courtNumber: number;
   scheduledAt: string;
@@ -46,8 +46,9 @@ export function generateFixedPartnerRoundSchedule(
   courtCount: number,
   fixtureMinutes: number,
   startAt: string,
-  roundNumber: 1 | 2,
+  roundNumber: number,
 ): FixedPartnerSchedule {
+  if (!Number.isInteger(roundNumber) || roundNumber < 1) throw new Error('Round number must be positive.');
   if (!Number.isInteger(pairCount) || pairCount < 1 || pairCount > 16) throw new Error('Each side needs 1 to 16 complete pairs.');
   if (!Number.isInteger(courtCount) || courtCount < 1 || courtCount > 32) throw new Error('Choose 1 to 32 courts.');
   if (!Number.isInteger(fixtureMinutes) || fixtureMinutes < 1) throw new Error('Fixture duration must be positive.');

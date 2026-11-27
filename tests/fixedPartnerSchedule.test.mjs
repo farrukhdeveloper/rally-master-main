@@ -33,6 +33,18 @@ test('round 2 can follow round 1 with a new pair assignment', () => {
   assert.equal(second.estimatedFinish, '2026-11-27T10:00:00.000Z');
 });
 
+test('later rounds can follow without changing fixture counts or overlapping', () => {
+  let start = '2026-11-27T07:00:00Z';
+  for (const round of [1, 2, 3, 4]) {
+    const schedule = generateFixedPartnerRoundSchedule(6, 4, 10, start, round);
+    assert.equal(schedule.totalFixtures, 36);
+    assert.equal(schedule.fixtures[0].roundNumber, round);
+    assert.equal(schedule.fixtures[0].scheduledAt, new Date(start).toISOString());
+    start = schedule.estimatedFinish;
+  }
+  assert.equal(start, '2026-11-27T13:00:00.000Z');
+});
+
 test('odd, unequal and duplicate rosters are rejected', () => {
   const a = ['a1', 'a2', 'a3', 'a4'];
   const b = ['b1', 'b2', 'b3', 'b4'];

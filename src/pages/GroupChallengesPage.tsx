@@ -85,6 +85,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
   const [round1PairsA, setRound1PairsA] = useState<PlayerPair[]>([]);
   const [round1PairsB, setRound1PairsB] = useState<PlayerPair[]>([]);
   const [showRound2Editor, setShowRound2Editor] = useState(false);
+  const [editingRound, setEditingRound] = useState(2);
   const [round2PairsA, setRound2PairsA] = useState<PlayerPair[]>([]);
   const [round2PairsB, setRound2PairsB] = useState<PlayerPair[]>([]);
   const [round2Start, setRound2Start] = useState('');
@@ -327,10 +328,10 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
       || !validPairs(selected.rosters.filter((row) => row.competition_group_id === selectedSideB?.id).map((row) => row.player_id), round2PairsB)) return null;
     const start = new Date(round2Start);
     if (Number.isNaN(start.getTime())) return null;
-    return generateFixedPartnerRoundSchedule(round2PairsA.length, selected.court_count, selected.fixture_minutes, start.toISOString(), 2);
-  }, [selected, selectedSideA, selectedSideB, round2Start, round2PairsA, round2PairsB]);
+    return generateFixedPartnerRoundSchedule(round2PairsA.length, selected.court_count, selected.fixture_minutes, start.toISOString(), editingRound);
+  }, [selected, selectedSideA, selectedSideB, round2Start, round2PairsA, round2PairsB, editingRound]);
 
-  function openRound2Editor() {
+  function openRound2Editor(round: number) {
     if (!selected || selected.schedule_format !== 'fixed_partners' || !isOrganiser) return;
     if (!selected.fixtures.some((fixture) => fixture.round_number === 1 && !fixture.is_extra)) {
       setError('Round 1 needs scheduled matches before round 2 can be created.'); return;
@@ -341,28 +342,28 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
       .filter((row) => row.round_number === round && row.side === side)
       .sort((a, b) => a.pair_number - b.pair_number)
       .map((row) => [row.player_1, row.player_2] as PlayerPair);
-    setRound2PairsA(pairsFor(2, 'A').length ? pairsFor(2, 'A') : pairsFor(1, 'A').length ? pairsFor(1, 'A') : initialPairs(rosterFor(selectedSideA?.id)));
-    setRound2PairsB(pairsFor(2, 'B').length ? pairsFor(2, 'B') : pairsFor(1, 'B').length ? pairsFor(1, 'B') : initialPairs(rosterFor(selectedSideB?.id)));
-    const existing = selected.fixtures.filter((fixture) => fixture.round_number === 2 && !fixture.is_extra)
+    setRound2PairsA(pairsFor(round, 'A').length ? pairsFor(round, 'A') : pairsFor(round - 1, 'A').length ? pairsFor(round - 1, 'A') : initialPairs(rosterFor(selectedSideA?.id)));
+    setRound2PairsB(pairsFor(round, 'B').length ? pairsFor(round, 'B') : pairsFor(round - 1, 'B').length ? pairsFor(round - 1, 'B') : initialPairs(rosterFor(selectedSideB?.id)));
+    const existing = selected.fixtures.filter((fixture) => fixture.round_number === round && !fixture.is_extra)
       .sort((a, b) => a.wave_number - b.wave_number)[0];
-    const round1End = Math.max(...selected.fixtures.filter((fixture) => fixture.round_number === 1 && !fixture.is_extra)
+    const round1End = Math.max(...selected.fixtures.filter((fixture) => fixture.round_number === round - 1 && !fixture.is_extra)
       .map((fixture) => new Date(fixture.scheduled_at).getTime())) + selected.fixture_minutes * 60_000;
     setRound2Start(dateTimeLocalValue(existing ? new Date(existing.scheduled_at) : new Date(round1End)));
-    setError(''); setShowRound2Editor(true);
+    setEditingRound(round); setError(''); setShowRound2Editor(true);
   }
 
   async function saveRound2() {
     if (!selected || !isOrganiser || !round2Preview) return;
-    const round1End = Math.max(...selected.fixtures.filter((fixture) => fixture.round_number === 1 && !fixture.is_extra)
+    const round1End = Math.max(...selected.fixtures.filter((fixture) => fixture.round_number === editingRound - 1 && !fixture.is_extra)
       .map((fixture) => new Date(fixture.scheduled_at).getTime())) + selected.fixture_minutes * 60_000;
-    if (new Date(round2Start).getTime() < round1End) { setError('Round 2 must start after round 1 finishes.'); return; }
-    if (selected.fixtures.some((fixture) => fixture.round_number === 2 && !fixture.is_extra && fixture.status === 'completed')) {
-      setError('Round 2 is locked after a result is recorded.'); return;
+    if (new Date(round2Start).getTime() < round1End) { setError(`Round ${editingRound} must start after round ${editingRound - 1} finishes.`); return; }
+    if (selected.fixtures.some((fixture) => fixture.round_number === editingRound && !fixture.is_extra && fixture.status === 'completed')) {
+      setError(`Round ${editingRound} is locked after a result is recorded.`); return;
     }
     setSaving(true); setError('');
     const { error: roundError } = await supabase.rpc('save_fixed_partner_round', {
       target_competition_id: selected.id,
-      target_round: 2,
+      target_round: editingRound,
       round_start: new Date(round2Start).toISOString(),
       pairings_a: round2PairsA,
       pairings_b: round2PairsB,
@@ -418,7 +419,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
 
   const roundResults = useMemo(() => {
     const rounds = new Map<number, { round: number; winsA: number; winsB: number }>();
-    selected?.fixtures.filter((fixture) => fixture.status === 'completed').forEach((fixture) => {
+    selected?.fixtures.filter((fixture) => fixture.status === 'completed' && !fixture.is_extra).forEach((fixture) => {
       const row = rounds.get(fixture.round_number) || { round: fixture.round_number, winsA: 0, winsB: 0 };
       if (fixture.winner_side === 'A') row.winsA++;
       if (fixture.winner_side === 'B') row.winsB++;
@@ -679,15 +680,15 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
     setScoreA(fixture.score_a?.toString() || ''); setScoreB(fixture.score_b?.toString() || '');
   }
 
-  const rounds = [...new Set((selected?.fixtures || []).map((fixture) => fixture.round_number))];
+  const rounds = [...new Set((selected?.fixtures || []).map((fixture) => `${fixture.round_number}:${fixture.is_extra ? 1 : 0}`))];
   const regularRoundCount = new Set(
     (selected?.fixtures || []).filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number),
   ).size;
   const extraMatchCount = (selected?.fixtures || []).filter((fixture) => fixture.is_extra).length;
   const searchTerm = fixtureSearch.trim().toLocaleLowerCase();
-  const visibleRounds = rounds.map((round) => ({
-    round,
-    fixtures: (selected?.fixtures || []).filter((fixture) => fixture.round_number === round
+  const visibleRounds = rounds.map((key) => ({
+    key, round: Number(key.split(':')[0]), extraRound: key.endsWith(':1'),
+    fixtures: (selected?.fixtures || []).filter((fixture) => `${fixture.round_number}:${fixture.is_extra ? 1 : 0}` === key
       && (fixtureFilter === 'all' || fixture.status === fixtureFilter)
       && (!searchTerm || (fixture.players || []).some((player) => playerName(player.profile).toLocaleLowerCase().includes(searchTerm)))),
   })).filter((entry) => entry.fixtures.length > 0);
@@ -741,7 +742,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
           )}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-t border-gray-100 pt-4">
             <div className="flex flex-wrap gap-2 text-xs">
-              <span className="bg-sky-50 text-sky-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? fixedPreview?.totalFixtures || 0 : preview?.totalFixtures || 0} fixtures</span><span className="bg-violet-50 text-violet-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? 'Round 1 of 2' : `${preview?.rounds || 0} rounds`}</span><span className="bg-amber-50 text-amber-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? fixedPreview?.appearancesPerPlayer || 0 : preview?.appearancesPerPlayer || 0} games / player</span>{fixedPreview && <span className="bg-violet-50 text-violet-700 px-3 py-2 rounded-lg">{fixedPreview.totalFixtures * 2} projected games across 2 rounds</span>}{(fixedPreview || preview) && <span className="bg-gray-100 text-gray-600 px-3 py-2 rounded-lg">Finish {new Date((fixedPreview || preview)!.estimatedFinish).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+              <span className="bg-sky-50 text-sky-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? fixedPreview?.totalFixtures || 0 : preview?.totalFixtures || 0} fixtures</span><span className="bg-violet-50 text-violet-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? 'Round 1; add more later' : `${preview?.rounds || 0} rounds`}</span><span className="bg-amber-50 text-amber-700 px-3 py-2 rounded-lg">{form.scheduleFormat === 'fixed_partners' ? fixedPreview?.appearancesPerPlayer || 0 : preview?.appearancesPerPlayer || 0} games / player</span>{(fixedPreview || preview) && <span className="bg-gray-100 text-gray-600 px-3 py-2 rounded-lg">Finish {new Date((fixedPreview || preview)!.estimatedFinish).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
             </div>
             <div className="flex items-center gap-3"><span className="text-xs text-gray-500">Completed matches count toward overall rankings.</span><button onClick={createChallenge} disabled={saving || !(fixedPreview || preview)} className="bg-emerald-500 disabled:opacity-40 text-white px-5 py-2.5 rounded-xl text-sm font-semibold">{saving ? 'Creating...' : 'Create & Schedule Round 1'}</button></div>
           </div>
@@ -765,8 +766,8 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
 
       {showRound2Editor && selected?.schedule_format === 'fixed_partners' && (
         <section className="rounded-2xl border border-violet-200 bg-white p-4 sm:p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-gray-900">{selected.roundPairs.some((pair) => pair.round_number === 2) ? 'Edit Round 2' : 'Create Round 2'}</h2><p className="text-xs text-gray-500">Use the same players with any partnerships. Round 1 results remain unchanged.</p></div><button type="button" onClick={() => setShowRound2Editor(false)} aria-label="Close round 2 editor" className="p-2 text-gray-500"><X className="w-5 h-5" /></button></div>
-          <label className="block max-w-xs text-sm font-medium text-gray-700">Round 2 start
+          <div className="flex items-start justify-between gap-3"><div><h2 className="font-bold text-gray-900">{selected.roundPairs.some((pair) => pair.round_number === editingRound) ? `Edit Round ${editingRound}` : `Create Round ${editingRound}`}</h2><p className="text-xs text-gray-500">Use the same players with any partnerships. Earlier results remain unchanged.</p></div><button type="button" onClick={() => setShowRound2Editor(false)} aria-label="Close round editor" className="p-2 text-gray-500"><X className="w-5 h-5" /></button></div>
+          <label className="block max-w-xs text-sm font-medium text-gray-700">Round {editingRound} start
             <input type="datetime-local" value={round2Start} onChange={(event) => setRound2Start(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm" />
           </label>
           <div className="grid lg:grid-cols-2 gap-4">
@@ -774,7 +775,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
             <FixedPairEditor label={sideName(selectedSideB, 'Team B')} roster={selected.rosters.filter((row) => row.competition_group_id === selectedSideB?.id).map((row) => row.player_id)} pairs={round2PairsB} onChange={setRound2PairsB} playerById={playerById} />
           </div>
           {round2Preview && <FixedSchedulePreview schedule={round2Preview} pairsA={round2PairsA} pairsB={round2PairsB} playerById={playerById} />}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4"><p className="text-sm text-gray-600">{round2Preview ? `${round2Preview.totalFixtures} games · ${round2Preview.waves} waves · finishes ${new Date(round2Preview.estimatedFinish).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Complete both pair lists to preview the schedule.'}</p><button type="button" onClick={saveRound2} disabled={saving || !round2Preview} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving ? 'Saving...' : 'Save Round 2 schedule'}</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4"><p className="text-sm text-gray-600">{round2Preview ? `${round2Preview.totalFixtures} games · ${round2Preview.waves} waves · finishes ${new Date(round2Preview.estimatedFinish).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Complete both pair lists to preview the schedule.'}</p><button type="button" onClick={saveRound2} disabled={saving || !round2Preview} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving ? 'Saving...' : `Save Round ${editingRound} schedule`}</button></div>
         </section>
       )}
 
@@ -792,8 +793,11 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
             <div className="flex flex-col gap-4">
               <section className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
                 <div className="p-4 sm:p-5 bg-emerald-50 border-b border-emerald-100"><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div><div className="flex items-center gap-2 flex-wrap"><h2 className="text-xl font-bold text-gray-900">{selected.title}</h2>{isOrganiser && <span className="inline-flex items-center gap-1 bg-white border border-emerald-200 text-emerald-700 px-2 py-1 rounded-lg text-xs"><ShieldCheck className="w-3.5 h-3.5" />Organiser</span>}{!selected.counts_for_rankings && <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-lg text-xs">Exhibition</span>}</div><div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-2"><span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" />{selected.event_date}</span><span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{selected.start_time.slice(0, 5)}</span><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{selected.venue}</span></div></div><div className="flex items-center gap-2 flex-wrap"><span className="bg-white border border-emerald-200 px-3 py-2 rounded-xl text-sm font-semibold text-emerald-700">{leaderLabel()}</span>{isOrganiser && selected.schedule_format !== 'fixed_partners' && standings.completed === 0 && <button onClick={openRosterEditor} disabled={saving} className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 rounded-xl text-xs font-semibold disabled:opacity-40"><RefreshCw className="w-3.5 h-3.5" />Edit schedule</button>}</div></div></div>
-                {isOrganiser && selected.schedule_format === 'fixed_partners' && !selected.fixtures.some((fixture) => fixture.round_number === 2 && !fixture.is_extra && fixture.status === 'completed') && (
-                  <div className="border-b border-emerald-100 bg-emerald-50 px-4 pb-4 sm:px-5"><button onClick={openRound2Editor} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">{selected.roundPairs.some((pair) => pair.round_number === 2) ? 'Edit Round 2 pairs & schedule' : 'Create Round 2 pairs & schedule'}</button></div>
+                {isOrganiser && selected.schedule_format === 'fixed_partners' && (
+                  <div className="flex flex-wrap gap-2 border-b border-emerald-100 bg-emerald-50 px-4 pb-4 sm:px-5">
+                    {(() => { const latest = Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)); return latest > 1 && !selected.fixtures.some((fixture) => !fixture.is_extra && fixture.round_number === latest && fixture.status === 'completed') ? <button onClick={() => openRound2Editor(latest)} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Edit Round {latest} pairs & schedule</button> : null; })()}
+                    <button onClick={() => openRound2Editor(Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)) + 1)} disabled={saving} className="rounded-xl border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-700 disabled:opacity-40">Create Round {Math.max(1, ...selected.fixtures.filter((fixture) => !fixture.is_extra).map((fixture) => fixture.round_number)) + 1} pairs & schedule</button>
+                  </div>
                 )}
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-4 sm:p-6"><div className="text-center min-w-0"><p className="font-bold text-gray-900 break-words">{sideName(selectedSideA, 'Team A')}</p><p className="text-3xl font-bold text-sky-600 mt-2">{standings.winsA}</p><p className="text-xs text-gray-400">fixture wins · {standings.pointsA - standings.pointsB >= 0 ? '+' : ''}{standings.pointsA - standings.pointsB} diff</p></div><div className="text-gray-300 font-bold">vs</div><div className="text-center min-w-0"><p className="font-bold text-gray-900 break-words">{sideName(selectedSideB, 'Team B')}</p><p className="text-3xl font-bold text-rose-600 mt-2">{standings.winsB}</p><p className="text-xs text-gray-400">fixture wins · {standings.pointsB - standings.pointsA >= 0 ? '+' : ''}{standings.pointsB - standings.pointsA} diff</p></div></div>
                 <div className="grid grid-cols-3 border-t border-gray-100 text-center text-xs"><div className="p-3"><b className="block text-gray-900 text-base">{standings.completed}</b><span className="text-gray-400">Completed</span></div><div className="p-3 border-x border-gray-100"><b className="block text-gray-900 text-base">{selected.fixtures.length - standings.completed}</b><span className="text-gray-400">Remaining</span></div><div className="p-3"><b className="block text-gray-900 text-base">{regularRoundCount}</b><span className="text-gray-400">Rounds{extraMatchCount > 0 ? ` + ${extraMatchCount} extra` : ''}</span></div></div>
@@ -839,7 +843,7 @@ export default function GroupChallengesPage({ envFilter = 'prod' }: { envFilter?
               </div>
 
               {visibleFixtureCount === 0 && <p className="order-2 rounded-xl border border-dashed border-gray-200 bg-white p-6 text-center text-sm text-gray-500">No matches found. Try another player name or select All.</p>}
-              {visibleRounds.map(({ round, fixtures }) => { const extraRound = fixtures.every((fixture) => fixture.is_extra); const roundFixtures = selected.fixtures.filter((fixture) => fixture.round_number === round && !fixture.is_extra); const playingIds = new Set(roundFixtures.flatMap((fixture) => (fixture.players || []).map((player) => player.player_id))); const restingA = selected.rosters.filter((roster) => roster.competition_group_id === selectedSideA?.id && !playingIds.has(roster.player_id)).sort((a, b) => a.seed_number - b.seed_number); const restingB = selected.rosters.filter((roster) => roster.competition_group_id === selectedSideB?.id && !playingIds.has(roster.player_id)).sort((a, b) => a.seed_number - b.seed_number); if (selected.schedule_format === 'fixed_partners' && !extraRound) return <FixedRoundView key={round} round={round} fixtures={fixtures} challenge={selected} groupA={sideName(selectedSideA, 'Team A')} groupB={sideName(selectedSideB, 'Team B')} playerById={playerById} canSubmit={isOrganiser || isRosterPlayer} isOrganiser={isOrganiser} onResult={openResult} onClear={clearResult} onDelete={deleteFixture} />; return <section key={round} className={`order-2 bg-white border rounded-2xl p-2.5 sm:p-4 ${extraRound ? 'border-violet-200' : 'border-gray-200'}`}><h3 className="font-semibold text-gray-900 mb-2 sm:mb-3">{extraRound ? 'Extra Match' : `Round ${round}`}</h3>{!extraRound && (restingA.length > 0 || restingB.length > 0) && <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900"><span className="font-semibold">Sitting out:</span> {restingA.length > 0 && <span>{sideName(selectedSideA, 'Team A')}: {restingA.map((player) => `#${player.seed_number} ${playerName(player.profile)}`).join(', ')}</span>}{restingA.length > 0 && restingB.length > 0 && <span className="mx-2">·</span>}{restingB.length > 0 && <span>{sideName(selectedSideB, 'Team B')}: {restingB.map((player) => `#${player.seed_number} ${playerName(player.profile)}`).join(', ')}</span>}</div>}<div className="grid xl:grid-cols-2 gap-2 sm:gap-3">{fixtures.map((fixture) => <FixtureCard key={fixture.id} fixture={fixture} groupA={sideName(selectedSideA, 'Team A')} groupB={sideName(selectedSideB, 'Team B')} canSubmit={isOrganiser || (isRosterPlayer && fixture.status === 'scheduled')} isOrganiser={isOrganiser} onResult={() => openResult(fixture)} onClear={() => clearResult(fixture)} onDelete={() => deleteFixture(fixture)} />)}</div></section>; })}
+              {visibleRounds.map(({ key, round, extraRound, fixtures }) => { const roundFixtures = selected.fixtures.filter((fixture) => fixture.round_number === round && !fixture.is_extra); const playingIds = new Set(roundFixtures.flatMap((fixture) => (fixture.players || []).map((player) => player.player_id))); const restingA = selected.rosters.filter((roster) => roster.competition_group_id === selectedSideA?.id && !playingIds.has(roster.player_id)).sort((a, b) => a.seed_number - b.seed_number); const restingB = selected.rosters.filter((roster) => roster.competition_group_id === selectedSideB?.id && !playingIds.has(roster.player_id)).sort((a, b) => a.seed_number - b.seed_number); if (selected.schedule_format === 'fixed_partners' && !extraRound) return <FixedRoundView key={key} round={round} fixtures={fixtures} challenge={selected} groupA={sideName(selectedSideA, 'Team A')} groupB={sideName(selectedSideB, 'Team B')} playerById={playerById} canSubmit={isOrganiser || isRosterPlayer} isOrganiser={isOrganiser} onResult={openResult} onClear={clearResult} onDelete={deleteFixture} />; return <section key={key} className={`order-2 bg-white border rounded-2xl p-2.5 sm:p-4 ${extraRound ? 'border-violet-200' : 'border-gray-200'}`}><h3 className="font-semibold text-gray-900 mb-2 sm:mb-3">{extraRound ? 'Extra Match' : `Round ${round}`}</h3>{!extraRound && (restingA.length > 0 || restingB.length > 0) && <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900"><span className="font-semibold">Sitting out:</span> {restingA.length > 0 && <span>{sideName(selectedSideA, 'Team A')}: {restingA.map((player) => `#${player.seed_number} ${playerName(player.profile)}`).join(', ')}</span>}{restingA.length > 0 && restingB.length > 0 && <span className="mx-2">·</span>}{restingB.length > 0 && <span>{sideName(selectedSideB, 'Team B')}: {restingB.map((player) => `#${player.seed_number} ${playerName(player.profile)}`).join(', ')}</span>}</div>}<div className="grid xl:grid-cols-2 gap-2 sm:gap-3">{fixtures.map((fixture) => <FixtureCard key={fixture.id} fixture={fixture} groupA={sideName(selectedSideA, 'Team A')} groupB={sideName(selectedSideB, 'Team B')} canSubmit={isOrganiser || (isRosterPlayer && fixture.status === 'scheduled')} isOrganiser={isOrganiser} onResult={() => openResult(fixture)} onClear={() => clearResult(fixture)} onDelete={() => deleteFixture(fixture)} />)}</div></section>; })}
             </div>
           )}
         </main>
